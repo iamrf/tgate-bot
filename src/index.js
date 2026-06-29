@@ -13,7 +13,7 @@ async function shutdown(bot, server) {
   if (server) {
     await new Promise((resolve) => server.close(resolve));
   }
-  closeDatabase();
+  await closeDatabase();
   await closeCache();
   process.exit(0);
 }
@@ -22,7 +22,7 @@ async function main() {
   validateConfig();
   setLogLevel(config.logLevel);
 
-  initDatabase(config.verifiedDbPath);
+  await initDatabase(config.databaseUrl);
   await initCache(config.redisUrl);
 
   const bot = createBot();

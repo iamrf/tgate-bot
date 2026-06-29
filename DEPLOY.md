@@ -13,7 +13,7 @@ This guide covers deploying **tgate-bot** on:
 
 Regardless of platform:
 
-1. Set `REQUIRED_TARGETS` and `MAIN_CHANNEL_LINK` in your environment.
+1. Set `REQUIRED_TARGETS`, `MAIN_CHANNEL_LINK`, and `DATABASE_URL` in your environment.
 2. Add the bot as **administrator** in every channel you verify.
 3. Choose a runtime mode:
    - **Polling** — simplest for local dev; not ideal for multi-instance production.
@@ -23,7 +23,7 @@ Regardless of platform:
 
 ## 1. Ubuntu VPS (Recommended)
 
-Best option for full SQLite persistence, auto-kick, and long-running processes.
+Best option for full PostgreSQL persistence, auto-kick, and long-running processes.
 
 ### 1.1 Server requirements
 
@@ -31,6 +31,7 @@ Best option for full SQLite persistence, auto-kick, and long-running processes.
 - Node.js 20 LTS
 - Nginx (reverse proxy + TLS)
 - Optional: Redis for caching
+- PostgreSQL (managed Neon/Supabase, or self-hosted)
 
 ### 1.2 Install dependencies
 
@@ -64,7 +65,7 @@ Example production `.env`:
 BOT_TOKEN=your-token
 REQUIRED_TARGETS=channel:@channel1,channel:@channel2
 MAIN_CHANNEL_LINK=https://t.me/+YourInviteHash
-VERIFIED_DB=/home/tgate/tgate-bot/data/verified.db
+DATABASE_URL=postgresql://user:pass@ep-xxx.region.aws.neon.tech/neondb?sslmode=require
 
 BOT_MODE=webhook
 WEBHOOK_DOMAIN=https://bot.yourdomain.com
@@ -81,7 +82,6 @@ LOG_LEVEL=info
 
 ```bash
 npm install --omit=dev
-mkdir -p data
 ```
 
 ### 1.4 Optional: Redis
@@ -115,7 +115,6 @@ RestartSec=5
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/home/tgate/tgate-bot/data
 
 [Install]
 WantedBy=multi-user.target
@@ -200,12 +199,13 @@ Set at minimum:
 BOT_MODE=webhook
 WEBHOOK_DOMAIN=https://bot.yourdomain.com
 WEBHOOK_SECRET=your-secret
+DATABASE_URL=postgresql://tgate:tgate@postgres:5432/tgate
 ```
 
-Build and run:
+Build and run with bundled PostgreSQL:
 
 ```bash
-docker compose up -d --build
+docker compose --profile postgres up -d --build
 docker compose logs -f bot
 ```
 
@@ -216,7 +216,7 @@ REDIS_URL=redis://redis:6379
 ```
 
 ```bash
-docker compose --profile redis up -d --build
+docker compose --profile postgres --profile redis up -d --build
 ```
 
 Point your reverse proxy (Nginx, Caddy, Traefik) at port `3000`.
@@ -225,7 +225,7 @@ Point your reverse proxy (Nginx, Caddy, Traefik) at port `3000`.
 
 ## 3. Vercel (Serverless)
 
-Vercel runs the bot as a serverless function. **SQLite does not persist** across invocations — you **must** use Redis.
+Vercel runs the bot as a serverless function. Use a managed PostgreSQL provider (Neon recommended) plus Redis for caching.
 
 ### 3.1 Limitations on Vercel
 
@@ -233,12 +233,10 @@ Vercel runs the bot as a serverless function. **SQLite does not persist** across
 |---|---|
 | Webhook mode | Yes |
 | Polling | No (no long-running process) |
-| SQLite verified DB | No — ephemeral filesystem |
+| PostgreSQL (Neon, Supabase) | Yes |
 | Redis cache | Yes |
 | Auto-kick (`chat_member`) | Yes (if webhook receives updates) |
 | `/api/bot-start` | Yes |
-
-For verified-user persistence on Vercel, use Redis for cache and accept that the SQLite file resets on cold starts — **for production on Vercel, prefer Ubuntu or Docker**. Alternatively, use [Turso](https://turso.tech/) or self-host instead.
 
 ### 3.2 Deploy steps
 
@@ -250,6 +248,7 @@ For verified-user persistence on Vercel, use Redis for cache and accept that the
 BOT_TOKEN=...
 REQUIRED_TARGETS=channel:@channel1,channel:@channel2
 MAIN_CHANNEL_LINK=https://t.me/+InviteHash
+DATABASE_URL=postgresql://user:pass@ep-xxx.region.aws.neon.tech/neondb?sslmode=require
 BOT_MODE=webhook
 WEBHOOK_DOMAIN=https://your-project.vercel.app
 WEBHOOK_PATH=/telegram/webhook
@@ -273,9 +272,11 @@ BOT_TOKEN=... \
 node scripts/set-webhook.js set
 ```
 
-### 3.3 Redis on Vercel
+### 3.3 Database & Redis on Vercel
 
-Use [Upstash Redis](https://upstash.com/) (works with `ioredis` via `REDIS_URL`):
+**PostgreSQL:** Use [Neon](https://neon.tech) (recommended for Vercel) or [Supabase](https://supabase.com). Copy the connection string into `DATABASE_URL` — SSL is auto-detected.
+
+**Redis:** Use [Upstash Redis](https://upstash.com/) (works with `ioredis` via `REDIS_URL`):
 
 1. Create an Upstash database.
 2. Copy the `rediss://` connection string into `REDIS_URL`.
@@ -290,13 +291,12 @@ In Vercel → Settings → Domains, add `bot.yourdomain.com` and update `WEBHOOK
 
 Cloudflare Workers can receive Telegram webhooks at the edge. This repo ships a Node.js server; for Cloudflare you need a Workers-compatible adapter.
 
-### 4.1 Recommended approach: Workers + external Redis
+### 4.1 Recommended approach
 
-Because `better-sqlite3` is a native Node addon, it **does not run on Cloudflare Workers**. Use:
+The bot uses standard `pg` over TCP — it does not run natively on Cloudflare Workers. Recommended options:
 
-- **Cloudflare Workers** for the webhook handler
-- **Upstash Redis** for cache + verified-user storage
-- Or proxy to your Ubuntu/Docker backend via Cloudflare Tunnel (simplest)
+- **Cloudflare Tunnel** to your Ubuntu/Docker backend (simplest)
+- **Neon PostgreSQL** + proxy webhook through Pages Functions to your backend
 
 ### 4.2 Option A — Cloudflare Tunnel to Ubuntu/Docker (Easiest)
 
@@ -333,7 +333,7 @@ Set `WEBHOOK_DOMAIN=https://bot.yourdomain.com` and start the bot. Cloudflare ha
 
 ### 4.3 Option B — Cloudflare Pages (Static + Functions)
 
-Cloudflare Pages Functions support a fetch handler but not native SQLite. Steps:
+Cloudflare Pages Functions can proxy webhook requests to your backend. Steps:
 
 1. Create a Pages project connected to your Git repo.
 2. Add a Pages Function at `functions/telegram/webhook.js`:
@@ -364,19 +364,14 @@ This pattern uses Cloudflare as an edge proxy while the full bot runs on your se
 
 ### 4.4 Option C — Pure Workers (Advanced)
 
-For a fully edge-native deployment:
-
-1. Rewrite storage to use [Cloudflare KV](https://developers.cloudflare.com/kv/) or [D1](https://developers.cloudflare.com/d1/) instead of SQLite.
-2. Use grammY's [Cloudflare Workers adapter](https://grammy.dev/guide/deployment-types.html#cloudflare-workers).
-3. Replace `better-sqlite3` with D1 SQL or KV key-value store.
-
-This requires code changes beyond the default Node.js deployment. **Option A (Tunnel)** is the practical choice for Cloudflare + this repo.
+For a fully edge-native deployment, use grammY's [Cloudflare Workers adapter](https://grammy.dev/guide/deployment-types.html#cloudflare-workers) with [Neon serverless driver](https://neon.tech/docs/serverless/serverless-driver) or Cloudflare D1. This requires a custom adapter fork. **Option A (Tunnel)** is the practical choice.
 
 ---
 
 ## Environment Checklist (Production)
 
 ```text
+[ ] DATABASE_URL set (Neon, Supabase, or self-hosted PostgreSQL)
 [ ] BOT_TOKEN set
 [ ] REQUIRED_TARGETS configured
 [ ] MAIN_CHANNEL_LINK set
@@ -467,13 +462,12 @@ Redeploy a previous deployment from the Vercel dashboard → Deployments → ⋯
 
 ## Support Matrix
 
-| Platform | Polling | Webhook | SQLite | Redis cache | Auto-kick | Recommended |
+| Platform | Polling | Webhook | PostgreSQL | Redis cache | Auto-kick | Recommended |
 |---|---|---|---|---|---|---|
 | Ubuntu VPS | Yes | Yes | Yes | Yes | Yes | **Best** |
 | Docker | Yes | Yes | Yes | Yes | Yes | **Best** |
-| Vercel | No | Yes | No* | Yes | Yes | Dev / light use |
+| Vercel + Neon | No | Yes | Yes | Yes | Yes | **Good** |
 | CF Tunnel + VPS | Yes | Yes | Yes | Yes | Yes | **Best with CF CDN** |
-| CF Workers (pure) | No | Yes** | No | KV/D1** | Partial** | Requires fork |
+| CF Workers (pure) | No | Yes** | Neon/D1** | Yes** | Partial** | Requires fork |
 
-\* Ephemeral on serverless; use Redis or self-host for durable verified list.  
 \*\* Requires adapter rewrite (Option C above).

@@ -1,7 +1,7 @@
 /**
  * Vercel serverless entry point.
  *
- * Requires REDIS_URL — SQLite does not persist on Vercel.
+ * Requires DATABASE_URL (Neon recommended) and REDIS_URL for cache.
  * Set BOT_MODE=webhook and configure WEBHOOK_* env vars in the Vercel dashboard.
  */
 import { webhookCallback } from "grammy";
@@ -22,10 +22,10 @@ async function ensureInitialized() {
   setLogLevel(config.logLevel);
 
   if (!config.redisUrl) {
-    throw new Error("REDIS_URL is required on Vercel (SQLite is not persistent).");
+    throw new Error("REDIS_URL is required on Vercel for membership caching.");
   }
 
-  initDatabase(config.verifiedDbPath);
+  await initDatabase(config.databaseUrl);
   await initCache(config.redisUrl);
 
   const bot = createBot();
@@ -33,7 +33,6 @@ async function ensureInitialized() {
     secretToken: config.webhookSecret || undefined,
   });
 
-  // Reuse HTTP router for /health and /api/bot-start
   const server = createServer(bot);
   apiHandler = (req, res) => server.emit("request", req, res);
 }

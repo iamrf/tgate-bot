@@ -2,14 +2,14 @@
 
 A production-ready **Telegram force-join gatekeeper bot**. Users must subscribe to all configured channels (and optionally start required bots) before receiving access to your main channel.
 
-Built with [grammY](https://grammy.dev/), Node.js 18+, and SQLite.
+Built with [grammY](https://grammy.dev/), Node.js 18+, and PostgreSQL.
 
 ## Features
 
 - Multi-target membership verification via [`getChatMember`](https://core.telegram.org/bots/api#getchatmember)
 - Inline **Join** / **Start** buttons for missing targets
 - **Verify** button to re-check after joining
-- SQLite store for verified users (skip re-check on return visits)
+- PostgreSQL store for verified users (Neon, Supabase, Railway, local Docker, etc.)
 - Optional Redis cache (5–10 min TTL) to reduce API calls
 - Auto-kick from main channel when a user leaves a required channel
 - Webhook and polling modes
@@ -24,6 +24,7 @@ Before running the bot:
 2. **Add your bot as an administrator** in every channel/group you want to verify. Without admin rights, `getChatMember` will fail.
 3. For auto-kick and leave detection, the bot also needs admin rights in the main channel and must receive `chat_member` updates (enabled automatically when the bot is admin).
 4. Prepare an invite link for your main channel (`MAIN_CHANNEL_LINK`).
+5. Provision a PostgreSQL database and set `DATABASE_URL` ([Neon](https://neon.tech), [Supabase](https://supabase.com), local Docker, etc.).
 
 ## Quick Start
 
@@ -47,7 +48,9 @@ Copy `.env.example` to `.env` and set the variables below.
 | `BOT_TOKEN` | Yes | Telegram bot token from BotFather |
 | `REQUIRED_TARGETS` | Yes | Comma-separated list of targets (see below) |
 | `MAIN_CHANNEL_LINK` | Yes | Invite link shown after successful verification |
-| `VERIFIED_DB` | No | SQLite path (default: `./data/verified.db`) |
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `DATABASE_SSL` | No | SSL override (`true` / `false`; auto-detected for Neon/Supabase) |
+| `DATABASE_POOL_SIZE` | No | Connection pool size (default: `10`) |
 | `BOT_MODE` | No | `polling` (default) or `webhook` |
 | `WEBHOOK_DOMAIN` | Webhook | Public HTTPS URL, e.g. `https://bot.example.com` |
 | `WEBHOOK_PATH` | No | Webhook path (default: `/telegram/webhook`) |
@@ -97,7 +100,7 @@ flowchart TD
     B -->|Yes| C[Show success + main channel link]
     B -->|No| D[Check all REQUIRED_TARGETS]
     D --> E{All joined?}
-    E -->|Yes| F[Mark verified in SQLite]
+    E -->|Yes| F[Mark verified in PostgreSQL]
     F --> C
     E -->|No| G[Show missing targets + Join buttons]
     G --> H[User taps Verify]
@@ -149,7 +152,7 @@ tgate-bot/
 │   ├── index.js          # Entry point (polling / webhook)
 │   ├── bot.js            # Command handlers & auto-kick
 │   ├── verification.js   # getChatMember checks & cache
-│   ├── database.js       # SQLite verified-user store
+│   ├── database.js       # PostgreSQL verified-user store
 │   ├── cache.js          # Redis / in-memory cache
 │   ├── config.js         # Environment configuration
 │   ├── server.js         # HTTP server (webhook + API)
@@ -158,7 +161,6 @@ tgate-bot/
 │   └── webhook.js        # Vercel serverless adapter
 ├── scripts/
 │   └── set-webhook.js    # Register / delete webhook
-├── data/                 # SQLite database (created at runtime)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example
@@ -168,41 +170,57 @@ tgate-bot/
 
 ## Database Schema
 
-SQLite (`VERIFIED_DB`):
+PostgreSQL (`DATABASE_URL`). Tables are created automatically on startup.
 
 ```sql
 -- Verified users (skip re-check on /start)
 CREATE TABLE verified_users (
-  user_id INTEGER PRIMARY KEY,
+  user_id BIGINT PRIMARY KEY,
   username TEXT,
   first_name TEXT,
-  verified_at TEXT NOT NULL,
-  last_checked_at TEXT
+  verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_checked_at TIMESTAMPTZ
 );
 
 -- Bot-start records for bot: targets
 CREATE TABLE bot_start_verifications (
-  user_id INTEGER NOT NULL,
+  user_id BIGINT NOT NULL,
   bot_username TEXT NOT NULL,
-  verified_at TEXT NOT NULL,
+  verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (user_id, bot_username)
 );
+```
+
+### Provider examples
+
+```env
+# Neon
+DATABASE_URL=postgresql://user:pass@ep-xxx.us-east-2.aws.neon.tech/neondb?sslmode=require
+
+# Supabase
+DATABASE_URL=postgresql://postgres:pass@db.xxx.supabase.co:5432/postgres
+
+# Local Docker (see docker-compose --profile postgres)
+DATABASE_URL=postgresql://tgate:tgate@localhost:5432/tgate
+DATABASE_SSL=false
 ```
 
 ## Docker
 
 ```bash
 cp .env.example .env
-# Set BOT_MODE=webhook for production
+# Set DATABASE_URL — use bundled Postgres or an external provider
+# For bundled Postgres:
+#   DATABASE_URL=postgresql://tgate:tgate@postgres:5432/tgate
 
-docker compose up -d --build
+docker compose --profile postgres up -d --build
 ```
 
 With Redis cache:
 
 ```bash
 # Add REDIS_URL=redis://redis:6379 to .env
-docker compose --profile redis up -d --build
+docker compose --profile postgres --profile redis up -d --build
 ```
 
 ## Webhook Setup (Manual)

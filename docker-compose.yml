@@ -5,8 +5,26 @@ services:
     env_file: .env
     ports:
       - "${PORT:-3000}:3000"
+
+  # Local PostgreSQL: `docker compose --profile postgres up`
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    profiles:
+      - postgres
+    environment:
+      POSTGRES_USER: tgate
+      POSTGRES_PASSWORD: tgate
+      POSTGRES_DB: tgate
+    ports:
+      - "5432:5432"
     volumes:
-      - bot-data:/app/data
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tgate -d tgate"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   # Optional: enable with `docker compose --profile redis up`
   redis:
@@ -18,5 +36,5 @@ services:
       - redis-data:/data
 
 volumes:
-  bot-data:
+  postgres-data:
   redis-data:

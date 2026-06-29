@@ -75,7 +75,7 @@ async function checkChannelMembership(api, userId, target) {
 }
 
 async function checkBotTarget(userId, target) {
-  const started = hasBotStartVerification(userId, target.username);
+  const started = await hasBotStartVerification(userId, target.username);
 
   return {
     target,

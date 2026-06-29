@@ -55,7 +55,7 @@ export const config = {
   botToken: process.env.BOT_TOKEN ?? "",
   requiredTargets: parseRequiredTargets(process.env.REQUIRED_TARGETS ?? process.env.REQUIRED_CHANNELS ?? ""),
   mainChannelLink: process.env.MAIN_CHANNEL_LINK ?? "",
-  verifiedDbPath: process.env.VERIFIED_DB ?? "./data/verified.db",
+  databaseUrl: process.env.DATABASE_URL ?? "",
   botMode: (process.env.BOT_MODE ?? "polling").toLowerCase(),
   webhookDomain: process.env.WEBHOOK_DOMAIN ?? "",
   webhookPath: process.env.WEBHOOK_PATH ?? "/telegram/webhook",
@@ -78,6 +78,10 @@ export function validateConfig() {
 
   if (!config.botToken) {
     errors.push("BOT_TOKEN is required");
+  }
+
+  if (!config.databaseUrl) {
+    errors.push("DATABASE_URL is required (PostgreSQL connection string)");
   }
 
   if (config.requiredTargets.length === 0) {

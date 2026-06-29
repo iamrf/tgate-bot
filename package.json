@@ -21,9 +21,9 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "better-sqlite3": "^11.9.0",
     "dotenv": "^16.5.0",
     "grammy": "^1.35.0",
-    "ioredis": "^5.6.1"
+    "ioredis": "^5.6.1",
+    "pg": "^8.16.0"
   }
 }

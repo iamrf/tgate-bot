@@ -79,7 +79,7 @@ export function createServer(bot) {
           return;
         }
 
-        recordBotStart(Number(userId), normalized);
+        await recordBotStart(Number(userId), normalized);
         log.info("Bot start recorded", { userId, botUsername: normalized });
         sendJson(res, 200, { ok: true });
       } catch (error) {

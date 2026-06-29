@@ -74,7 +74,7 @@ async function runVerification(ctx, { forceRecheck = false } = {}) {
   const user = ctx.from;
   if (!user) return;
 
-  if (!forceRecheck && isUserVerified(user.id)) {
+  if (!forceRecheck && (await isUserVerified(user.id))) {
     await ctx.reply(buildSuccessMessage(), {
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
@@ -92,7 +92,7 @@ async function runVerification(ctx, { forceRecheck = false } = {}) {
   );
 
   if (verification.allJoined) {
-    markUserVerified(user);
+    await markUserVerified(user);
     log.info("User verified", { userId: user.id, username: user.username });
 
     await ctx.reply(buildSuccessMessage(), {
@@ -152,7 +152,7 @@ export function createBot() {
     const user = ctx.from;
     if (!user) return;
 
-    const verified = isUserVerified(user.id);
+    const verified = await isUserVerified(user.id);
     await ctx.reply(
       verified
         ? "✅ You are verified. Use /verify to re-check anytime."
@@ -166,7 +166,7 @@ export function createBot() {
       return;
     }
 
-    const count = getVerifiedUserCount();
+    const count = await getVerifiedUserCount();
     await ctx.reply(`📊 Verified users: <b>${count}</b>`, { parse_mode: "HTML" });
   });
 
@@ -206,8 +206,8 @@ export function createBot() {
 
       await invalidateUserCache(targetUser.id, config.requiredTargets);
 
-      if (isUserVerified(targetUser.id)) {
-        revokeUserVerification(targetUser.id);
+      if (await isUserVerified(targetUser.id)) {
+        await revokeUserVerification(targetUser.id);
         await revokeMainChannelAccess(ctx.api, targetUser.id);
 
         try {
@@ -231,7 +231,7 @@ export function createBot() {
       const command = text.split(/\s+/)[0].split("@")[0].toLowerCase();
       const publicCommands = new Set(["/start", "/verify", "/status", "/help", "/stats"]);
       if (!publicCommands.has(command)) {
-        if (!isUserVerified(ctx.from?.id)) {
+        if (!(await isUserVerified(ctx.from?.id))) {
           await ctx.reply("Please complete verification first. Send /start.");
           return;
         }
