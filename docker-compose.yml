@@ -1,0 +1,22 @@
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - bot-data:/app/data
+
+  # Optional: enable with `docker compose --profile redis up`
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    profiles:
+      - redis
+    volumes:
+      - redis-data:/data
+
+volumes:
+  bot-data:
+  redis-data:

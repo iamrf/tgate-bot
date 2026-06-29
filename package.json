@@ -1,0 +1,29 @@
+{
+  "name": "tgate-bot",
+  "version": "1.0.0",
+  "description": "Telegram force-join gatekeeper bot — verifies channel/bot membership before granting access",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "webhook:set": "node scripts/set-webhook.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "telegram",
+    "bot",
+    "gatekeeper",
+    "force-join",
+    "grammy"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^11.9.0",
+    "dotenv": "^16.5.0",
+    "grammy": "^1.35.0",
+    "ioredis": "^5.6.1"
+  }
+}

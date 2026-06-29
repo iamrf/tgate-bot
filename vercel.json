@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "builds": [
+    { "src": "api/webhook.js", "use": "@vercel/node" }
+  ],
+  "routes": [
+    { "src": "/telegram/webhook", "dest": "/api/webhook.js" },
+    { "src": "/api/bot-start", "dest": "/api/webhook.js" },
+    { "src": "/health", "dest": "/api/webhook.js" }
+  ]
+}
